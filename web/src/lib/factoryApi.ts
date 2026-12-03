@@ -12,9 +12,25 @@ export function canEditBoard(level: number): boolean {
   return level >= LEVEL_EDIT;
 }
 
+/** An end stage's outcome: done counts as delivered, cancelled is finished without delivering. */
+export type StageOutcome = "done" | "cancelled";
+
 export interface FactoryStage {
   id: string;
   name: string;
+  instructions?: string;
+  color?: string | null;
+  icon?: string | null;
+  /** An end stage, which finishes a ticket. Older servers mark only the last stage. */
+  is_complete?: boolean;
+  /** An end stage's outcome, null on active stages; servers without end stages omit it. */
+  outcome?: StageOutcome | null;
+}
+
+/** `PUT /v1/projects/{id}/factory/stages`: the new stages, and where removed stages' tickets go. */
+export interface StageEdit {
+  stages: FactoryStage[];
+  moves: Record<string, string>;
 }
 
 /** `GET /v1/projects/{id}/factory`: the settings, as the caller's level sees them. */
@@ -53,6 +69,7 @@ export interface Ticket {
 
 export interface TicketEvent {
   id: string;
+  position: number;
   kind: string;
   user_id: string | null;
   session_id: string | null;
@@ -94,6 +111,8 @@ export const factoryKeys = {
   board: (projectId: string) => ["factory", projectId, "board"] as const,
   ticket: (projectId: string, ticketId: string) =>
     ["factory", projectId, "ticket", ticketId] as const,
+  /** Every ticket's query, as a prefix of each `ticket` key. */
+  tickets: (projectId: string) => ["factory", projectId, "ticket"] as const,
 };
 
 /** A refused write, said plainly: the server stays the judge of who may do what. */
@@ -145,6 +164,11 @@ export function getTicketSummary(projectId: string): Promise<{ stages: StageCoun
   return request(projectPath(projectId, "/tickets/summary"));
 }
 
+/** Replace the project's stages, moving removed stages' tickets (Editor). */
+export function editStages(projectId: string, edit: StageEdit): Promise<FactorySettings["stages"]> {
+  return send(projectPath(projectId, "/factory/stages"), "PUT", edit);
+}
+
 /** One page of a stage's tickets, newest first. */
 export function listTickets(
   projectId: string,
@@ -180,13 +204,20 @@ export function getTicket(projectId: string, ticketId: string): Promise<Ticket> 
   return request(ticketPath(projectId, ticketId));
 }
 
-/** One page of a ticket's activity, oldest first. */
+/** One page of activity in the requested direction; after continues that direction. */
 export function listTicketEvents(
   projectId: string,
   ticketId: string,
   after: string | null,
+  newestFirst = false,
 ): Promise<Page<TicketEvent>> {
-  return request(ticketPath(projectId, ticketId, `/events${query({ after, limit: PAGE })}`));
+  return request(
+    ticketPath(
+      projectId,
+      ticketId,
+      `/events${query({ after, limit: PAGE, newest_first: newestFirst ? "true" : undefined })}`,
+    ),
+  );
 }
 
 export function listTicketSessions(
@@ -257,6 +288,8 @@ export interface ProjectIdentity {
   router: boolean;
   /** Whether it's the Reviewer the owner chose. */
   reviewer?: boolean;
+  /** Names of settings configured by the owner; values may be redacted for shared callers. */
+  owner_set?: string[];
   retired: { retired_at: number; reason: string } | null;
 }
 
@@ -284,6 +317,7 @@ export interface IdentitySessionStart {
 export const LEAD_IDENTITY_ID = "orchestrator";
 /** Most identities a project lists at once; the server caps a project well below it. */
 const IDENTITY_PAGE = 100;
+const IDENTITY_VIEW_QUERY = { redact_owner_settings: "true" };
 
 /** Change the project's mandate (Manager or owner, in person). */
 export function updateMandate(projectId: string, mandate: string): Promise<FactorySettings> {
@@ -302,7 +336,7 @@ function identityPath(projectId: string, identityId: string, rest = ""): string 
 /** The project's identities, oldest first; one page holds them all. */
 export async function listIdentities(projectId: string): Promise<IdentityPage> {
   const page = await request<IdentityPage>(
-    projectPath(projectId, `/identities${query({ limit: IDENTITY_PAGE })}`),
+    projectPath(projectId, `/identities${query({ limit: IDENTITY_PAGE, ...IDENTITY_VIEW_QUERY })}`),
   );
   return { ...page, data: page.data.map(normalizeIdentity) };
 }
@@ -329,7 +363,11 @@ export async function createIdentity(
   },
 ): Promise<ProjectIdentity> {
   return normalizeIdentity(
-    await send<ProjectIdentity>(projectPath(projectId, "/identities"), "POST", identity),
+    await send<ProjectIdentity>(
+      projectPath(projectId, `/identities${query(IDENTITY_VIEW_QUERY)}`),
+      "POST",
+      identity,
+    ),
   );
 }
 
@@ -340,7 +378,11 @@ export async function updateIdentity(
   edit: IdentityEdit,
 ): Promise<ProjectIdentity> {
   return normalizeIdentity(
-    await send<ProjectIdentity>(identityPath(projectId, identityId), "PATCH", edit),
+    await send<ProjectIdentity>(
+      identityPath(projectId, identityId) + query(IDENTITY_VIEW_QUERY),
+      "PATCH",
+      edit,
+    ),
   );
 }
 
@@ -351,7 +393,11 @@ export async function retireIdentity(
   reason: string,
 ): Promise<ProjectIdentity> {
   return normalizeIdentity(
-    await send<ProjectIdentity>(identityPath(projectId, identityId, "/retire"), "POST", { reason }),
+    await send<ProjectIdentity>(
+      identityPath(projectId, identityId, "/retire") + query(IDENTITY_VIEW_QUERY),
+      "POST",
+      { reason },
+    ),
   );
 }
 
@@ -361,9 +407,12 @@ export async function restoreIdentity(
   identityId: string,
 ): Promise<ProjectIdentity> {
   return normalizeIdentity(
-    await request<ProjectIdentity>(identityPath(projectId, identityId, "/restore"), {
-      method: "POST",
-    }),
+    await request<ProjectIdentity>(
+      identityPath(projectId, identityId, "/restore") + query(IDENTITY_VIEW_QUERY),
+      {
+        method: "POST",
+      },
+    ),
   );
 }
 

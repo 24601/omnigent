@@ -2,13 +2,7 @@
 // and activity. Editors edit, move and comment; everyone else reads.
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type InfiniteData,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PencilIcon, RotateCcwIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -26,28 +22,20 @@ import {
   commentOnTicket,
   factoryKeys,
   getTicket,
-  listTicketEvents,
   listTicketSessions,
-  markTicketSeen,
   updateTicket,
   writeErrorMessage,
   type FactoryStage,
   type Ticket,
   type TicketEdit,
-  type TicketEvent,
 } from "@/lib/factoryApi";
+import { activeStages, endStages, isEndStage } from "@/lib/factoryStages";
 import { Link } from "@/lib/routing";
 import { SessionUpdatedLabel } from "@/shell/sessionRowMeta";
-import type { LanePage } from "./FactoryTicketBoard";
 import { FactoryTicketLayout } from "./FactoryTicketLayout";
+import { FactoryTicketActivity } from "./FactoryTicketActivity";
 
-const CHANGED_FIELDS: Record<string, string> = {
-  title: "title",
-  description: "description",
-  labels: "labels",
-  related_ids: "related tickets",
-  stage_id: "stage",
-};
+export { eventSummary } from "./FactoryTicketActivity";
 
 interface TicketPanelLayoutProps {
   boardHref: string;
@@ -73,7 +61,6 @@ export function FactoryTicketPanel({
     queryFn: () => getTicket(projectId, ticketId),
   });
   const ticket = ticketQuery.data;
-  useMarkSeen(projectId, ticketId, ticket?.last_position);
   const editor = useTicketEditor(projectId, ticketId);
   const {
     formId,
@@ -106,6 +93,8 @@ export function FactoryTicketPanel({
     );
   }
   const stage = stages.find((candidate) => candidate.id === ticket.stage_id);
+  // Reopen moves a finished ticket to the first active stage, where tickets start.
+  const reopenTo = activeStages(stages)[0];
   function save(event: FormEvent) {
     event.preventDefault();
     if (canEdit && title.trim() && !writePending) edit.mutate({ title: title.trim(), description });
@@ -125,24 +114,38 @@ export function FactoryTicketPanel({
                 <SelectValue>{stage?.name ?? ticket.stage_id}</SelectValue>
               </SelectTrigger>
               <SelectContent position="popper" side="bottom" align="start">
-                {stages.map((candidate) => (
-                  <SelectItem key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                  </SelectItem>
-                ))}
+                {activeStages(stages).length > 0 && (
+                  <SelectGroup>
+                    {activeStages(stages).map((candidate) => (
+                      <SelectItem key={candidate.id} value={candidate.id}>
+                        {candidate.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {endStages(stages).length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Finish as</SelectLabel>
+                    {endStages(stages).map((candidate) => (
+                      <SelectItem key={candidate.id} value={candidate.id}>
+                        {candidate.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
           ) : (
             <Badge variant="outline">{stage?.name ?? ticket.stage_id}</Badge>
           )}
-          {canEdit && stages.length > 1 && stages.at(-1)?.id === ticket.stage_id && (
+          {canEdit && reopenTo !== undefined && isEndStage(stages, stage) && (
             <Button
               size="sm"
               variant="outline"
               className="shrink-0"
               disabled={writePending}
-              title={`Move back to ${stages[0].name}`}
-              onClick={() => changeStage.mutate(stages[0].id)}
+              title={`Move back to ${reopenTo.name}`}
+              onClick={() => changeStage.mutate(reopenTo.id)}
             >
               <RotateCcwIcon aria-hidden /> Reopen
             </Button>
@@ -259,35 +262,16 @@ export function FactoryTicketPanel({
               </p>
             </div>
           )}
-          <TicketActivity projectId={projectId} ticketId={ticketId} canEdit={canEdit} />
+          <TicketActivity
+            projectId={projectId}
+            ticketId={ticketId}
+            lastPosition={ticket.last_position}
+            canEdit={canEdit}
+          />
         </>
       )}
     </FactoryTicketLayout>
   );
-}
-
-/** Marks the ticket read up to its latest activity, and drops its unread dot on the board. */
-function useMarkSeen(projectId: string, ticketId: string, lastPosition: number | undefined) {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    if (lastPosition === undefined) return;
-    markTicketSeen(projectId, ticketId, lastPosition)
-      .then(() => {
-        queryClient.setQueriesData<InfiniteData<LanePage>>(
-          { queryKey: [...factoryKeys.board(projectId), "lane"] },
-          (data) =>
-            data && {
-              ...data,
-              pages: data.pages.map((page) => ({
-                ...page,
-                unread: page.unread.filter((id) => id !== ticketId),
-              })),
-            },
-        );
-      })
-      // A read marker that doesn't stick leaves the dot; the ticket still reads fine.
-      .catch(() => undefined);
-  }, [projectId, ticketId, lastPosition, queryClient]);
 }
 
 /** A write to the ticket that refreshes it and the board, with its refusal kept for display. */
@@ -422,50 +406,17 @@ function LinkedSessions({ projectId, ticketId }: { projectId: string; ticketId: 
   );
 }
 
-function actorName(event: TicketEvent): string {
-  if (event.session_id) return "An agent";
-  return event.user_id ?? "You";
-}
-
-/** What an activity entry did, in a few words. */
-export function eventSummary(event: TicketEvent): string {
-  const payload = event.payload;
-  switch (event.kind) {
-    case "created":
-      return "filed the ticket";
-    case "comment":
-      return payload.audience === "agents" ? "commented for agents" : "commented";
-    case "ask":
-      return "asked for a person";
-    case "updated": {
-      const stage = payload.stage as { name?: unknown } | undefined;
-      if (typeof stage?.name === "string") return `moved it to ${stage.name}`;
-      const changes = payload.changes;
-      const fields = Object.keys(typeof changes === "object" && changes !== null ? changes : {});
-      return fields.length > 0
-        ? `changed the ${fields.map((field) => CHANGED_FIELDS[field] ?? field).join(", ")}`
-        : "updated the ticket";
-    }
-    default:
-      return `added ${event.kind}`;
-  }
-}
-
 function TicketActivity({
   projectId,
   ticketId,
+  lastPosition,
   canEdit,
 }: {
   projectId: string;
   ticketId: string;
+  lastPosition: number;
   canEdit: boolean;
 }) {
-  const events = useInfiniteQuery({
-    queryKey: [...factoryKeys.ticket(projectId, ticketId), "events"],
-    queryFn: ({ pageParam }) => listTicketEvents(projectId, ticketId, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.next_cursor,
-  });
   const [text, setText] = useState("");
   const comment = useTicketWrite(
     projectId,
@@ -477,38 +428,13 @@ function TicketActivity({
     event.preventDefault();
     if (text.trim()) comment.mutate(text.trim());
   }
-  const entries = events.data?.pages.flatMap((page) => page.data) ?? [];
   return (
-    <section aria-label="Activity" className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium text-muted-foreground">Activity</h3>
-      {events.isError && <p className="text-sm text-muted-foreground">Couldn’t load activity.</p>}
-      <ol className="flex flex-col gap-3 text-sm">
-        {entries.map((entry) => (
-          <li key={entry.id} data-testid="factory-ticket-event" className="flex flex-col gap-1">
-            <span className="text-muted-foreground">
-              <span className="text-foreground">{actorName(entry)}</span> {eventSummary(entry)} ·{" "}
-              <SessionUpdatedLabel updatedAt={entry.created_at} />
-            </span>
-            {entry.kind === "comment" && typeof entry.payload.text === "string" && (
-              <p className="rounded-md bg-muted/40 p-2 whitespace-pre-wrap">{entry.payload.text}</p>
-            )}
-            {entry.kind === "ask" && typeof entry.payload.question === "string" && (
-              <p className="whitespace-pre-wrap">{entry.payload.question}</p>
-            )}
-          </li>
-        ))}
-      </ol>
-      {events.hasNextPage && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="self-start text-muted-foreground"
-          disabled={events.isFetchingNextPage}
-          onClick={() => void events.fetchNextPage()}
-        >
-          {events.isFetchingNextPage ? "Loading…" : "Show newer activity"}
-        </Button>
-      )}
+    <div className="flex flex-col gap-3">
+      <FactoryTicketActivity
+        projectId={projectId}
+        ticketId={ticketId}
+        lastPosition={lastPosition}
+      />
       {canEdit && (
         <form onSubmit={post} className="flex flex-col gap-2">
           <Textarea
@@ -530,6 +456,6 @@ function TicketActivity({
           </Button>
         </form>
       )}
-    </section>
+    </div>
   );
 }
