@@ -2248,15 +2248,33 @@ describe("Factory board groups", () => {
     expect(paths().filter((path) => path.includes("constructor"))).toEqual([]);
   });
 
-  it("keeps each lane open or collapsed as it was when a refresh adds a lane", async () => {
+  it("keeps each lane open or collapsed, and its tickets shown, when a refresh adds a lane", async () => {
     const owners: TicketGroupLane[] = Array.from({ length: 9 }, (_, index) => ({
       value: `owner${index + 1}@example.com`,
     }));
     const lanePages = [owners];
-    const recorded = serveGroups({ lanePages });
+    let answerOwnCounts = () => {};
+    const recorded = serveGroups({
+      lanePages,
+      cells: {
+        "owner8@example.com|open": [[ticket({ id: hexId(16), title: "Owner 8's ticket" })]],
+      },
+      override: (_method, path, url) =>
+        path.endsWith("/tickets/counts") &&
+        url.searchParams.getAll("value").join() === "owner8@example.com"
+          ? new Promise<undefined>((resolve) => {
+              answerOwnCounts = () => resolve(undefined);
+            })
+          : undefined,
+    });
     const client = renderHome(true);
     await chooseGroup("Group tickets into lanes", "Owner");
     await screen.findByRole("region", { name: "owner9@example.com lane" });
+    const eighthCard = () =>
+      screen
+        .getByRole("region", { name: "owner8@example.com lane" })
+        .querySelector('[data-testid="factory-ticket-card"]');
+    await waitFor(() => expect(eighthCard()).not.toBeNull());
     const expanded = (owner: string) =>
       within(screen.getByRole("region", { name: `${owner}@example.com lane` }))
         .getByRole("button", { name: new RegExp(owner) })
@@ -2278,6 +2296,18 @@ describe("Factory board groups", () => {
     await waitFor(() =>
       expect(recorded.map(({ path }) => path)).toContain(countsPath(["owner8@example.com"])),
     );
+    // While that count is out, the lane keeps the tickets it already shows.
+    const eighth = within(await laneCell("owner8@example.com"));
+    expect(eighth.getByRole("link", { name: /Owner 8's ticket/ })).toBeInTheDocument();
+    expect(eighth.queryByLabelText("Loading Open")).toBeNull();
+    answerOwnCounts();
+    const heading = within(screen.getByRole("region", { name: "owner8@example.com lane" }));
+    await waitFor(() =>
+      expect(heading.getByRole("button", { name: /owner8/ })).toHaveTextContent(
+        "owner8@example.com1",
+      ),
+    );
+    expect(eighth.getByRole("link", { name: /Owner 8's ticket/ })).toBeInTheDocument();
   });
 
   it.each([
@@ -2373,31 +2403,43 @@ describe("Factory board groups", () => {
     expect(screen.getByRole("button", { name: "Group: Owner" })).toBeInTheDocument();
   });
 
-  it("keeps a refused grouping and its error when the settings re-read fails", async () => {
-    let exact = ["owner"];
-    let settingsDown = false;
-    serveGroups({
-      lanePages: [[{ value: "pat@example.com" }]],
-      groups: () => exact,
-      override: (_method, path) => {
-        if (settingsDown && path.endsWith("/factory")) return [500, { error: { message: "Down" } }];
-        return !exact.includes("owner") && path.endsWith("/tickets/lanes")
-          ? [409, { error: { code: "conflict", message: "Owner isn't available" } }]
-          : undefined;
-      },
-    });
-    renderHome(true);
-    await screen.findByRole("link", { name: /Fix the login redirect/ });
-    exact = [];
-    settingsDown = true;
-    await chooseGroup("Group tickets into lanes", "Owner");
-    // Without fresh settings the board can't tell the grouping is gone, so it keeps it with
-    // its error; None returns to the stage columns.
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the lanes.");
-    expect(screen.getByTestId("factory-ticket-groups")).toBeInTheDocument();
-    await chooseGroup("Group: Owner", "None");
-    expect(await screen.findByTestId("factory-ticket-board")).toBeInTheDocument();
-  });
+  it.each(["None", "Try again"] as const)(
+    "keeps a refused grouping and its error when the settings re-read fails, then leaves it by %s",
+    async (way) => {
+      let exact = ["owner"];
+      let settingsDown = false;
+      serveGroups({
+        lanePages: [[{ value: "pat@example.com" }]],
+        groups: () => exact,
+        override: (_method, path) => {
+          if (settingsDown && path.endsWith("/factory"))
+            return [500, { error: { message: "Down" } }];
+          return !exact.includes("owner") && path.endsWith("/tickets/lanes")
+            ? [409, { error: { code: "conflict", message: "Owner isn't available" } }]
+            : undefined;
+        },
+      });
+      renderHome(true);
+      await screen.findByRole("link", { name: /Fix the login redirect/ });
+      exact = [];
+      settingsDown = true;
+      await chooseGroup("Group tickets into lanes", "Owner");
+      // Without fresh settings the board can't tell the grouping is gone, so it keeps it with
+      // its error. None returns to the stage columns; so does Try again once the settings
+      // answer, since their list no longer has Owner.
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Couldn’t load the lanes.");
+      expect(screen.getByTestId("factory-ticket-groups")).toBeInTheDocument();
+      if (way === "None") {
+        await chooseGroup("Group: Owner", "None");
+      } else {
+        settingsDown = false;
+        fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+      }
+      expect(await screen.findByTestId("factory-ticket-board")).toBeInTheDocument();
+      expect(screen.queryByTestId("factory-ticket-groups")).toBeNull();
+    },
+  );
 
   it("re-reads settings once for a burst of refusals, discarding an older read", async () => {
     let exact = ["owner"];
@@ -2877,7 +2919,20 @@ describe("Factory board retained state", () => {
   });
 
   it("doesn't read or mark a ticket's activity while a chat covers it", async () => {
-    const recorded = serve({ owned: true, level: LEVEL_EDIT });
+    const ticketPath = `/v1/projects/${PROJECT_ID}/tickets/${TICKET_ID}`;
+    const recorded = serve({
+      owned: true,
+      level: LEVEL_EDIT,
+      override: (_method, path) => {
+        if (path === `${ticketPath}/pull-requests`) {
+          const linked = [{ url: "https://github.com/example/repo/pull/7" }];
+          return [200, { object: "list", data: linked, next_cursor: null }];
+        }
+        if (path === `${ticketPath}/pull-requests/status`)
+          return [200, { object: "list", data: [] }];
+        return undefined;
+      },
+    });
     renderHome(true, `/projects/Payments?ticket=${TICKET_ID}&chat=lead-1`);
     expect(await screen.findByTestId("project-session-panel")).toHaveTextContent("lead-1");
     expect(await screen.findByTestId("factory-ticket-panel")).not.toBeVisible();
@@ -2900,17 +2955,22 @@ describe("Factory board retained state", () => {
       ).length;
     const pullRequestReads = () =>
       recorded.filter((request) => request.path.endsWith(`/${TICKET_ID}/pull-requests`)).length;
+    const statusReads = () =>
+      recorded.filter((request) => request.path.endsWith("/pull-requests/status")).length;
     const readsUnderChat = ticketReads();
     await waitFor(() => expect(pullRequestReads()).toBeGreaterThan(0));
+    await waitFor(() => expect(statusReads()).toBeGreaterThan(0));
     const pullRequestReadsUnderChat = pullRequestReads();
+    const statusReadsUnderChat = statusReads();
     fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
     await waitFor(() =>
       expect(recorded.some((request) => request.path.endsWith("/seen"))).toBe(true),
     );
-    // Closing the chat reads the ticket again, as a removal during it wasn't watched, and
-    // the pull requests the chat's work may have linked.
+    // Closing the chat reads the ticket again, as a removal during it wasn't watched, the
+    // pull requests the chat's work may have linked, and what GitHub now shows of them.
     expect(ticketReads()).toBeGreaterThan(readsUnderChat);
     await waitFor(() => expect(pullRequestReads()).toBeGreaterThan(pullRequestReadsUnderChat));
+    await waitFor(() => expect(statusReads()).toBeGreaterThan(statusReadsUnderChat));
   });
 
   it("keeps Escape inside a comment draft, and closes the panel when pressed outside text entry", async () => {
