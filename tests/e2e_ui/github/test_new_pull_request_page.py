@@ -5,11 +5,13 @@ The page reads only through the workspace API, so this runs its own server, with
 real host whose ``gh`` is the stand-in in ``_pull_request_page_gh.py``. A draft PR's list row
 marks it ready through the host, and the list's Link a PR button and ⌘K open the link picker,
 which links a pasted PR through the host. The list shows each PR's diff size and last update
-from the host's stats read, newest update first. A PR link in the chat opens a menu that shows
-the PR in a sidebar tab. A push while Changes is open keeps the previous push's changes, marked
-Outdated, until the new ones load. With ``pull_requests_v2`` off, the same host's session shows
-the classic page in the tabs sidebar. On a server with sidebar v2 and Pull Requests v2 off,
-⌘K's UI flag overrides turn each on, with floating panes, and Automatic turns them off again.
+from the host's stats read, newest update first. A PR opened from the list shows full width,
+and the list shows beside it only once shown in that tab, which keeps it. A PR link in the chat
+opens a menu that shows the PR in a sidebar tab. A push while Changes is open keeps the
+previous push's changes, marked Outdated, until the new ones load. With ``pull_requests_v2``
+off, the same host's session shows the classic page in the tabs sidebar. On a server with
+sidebar v2 and Pull Requests v2 off, ⌘K's UI flag overrides turn each on, with floating panes,
+and Automatic turns them off again.
 
 All pull requests in a PR tab opened from a chat link steps that same tab to the list.
 """
@@ -95,6 +97,8 @@ def _pull_request_stack(
     features: str = _FEATURES,
     others: dict[int, str] | None = None,
     stats: dict[int, dict[str, Any]] | None = None,
+    login: str = "contributor",
+    other_logins: list[str] | None = None,
 ) -> Iterator[PullRequestSession]:
     """A session on a real host, in a checkout of the PR's branch.
 
@@ -103,6 +107,8 @@ def _pull_request_stack(
     :param features: The server's ``OMNIGENT_FEATURES``.
     :param others: Titles by number of more open PRs in the repository, linked too.
     :param stats: What the list's stats read answers, by PR number.
+    :param login: gh's active github.com account on the host.
+    :param other_logins: More github.com accounts gh is signed in to, not active.
     """
     workspace = tmp_path / "workspace"
     for args in (
@@ -128,10 +134,11 @@ def _pull_request_stack(
         repo=_REPO,
         number=_NUMBER,
         title=_TITLE,
-        login="contributor",
+        login=login,
         draft=draft,
         others=others,
         stats=stats,
+        other_logins=other_logins,
     )
     write_fake_gh(binary, {**config, "revisions": _REVISIONS})
     server_env = {
@@ -325,6 +332,50 @@ def test_the_list_shows_and_sorts_by_the_hosts_diff_sizes_and_update_times(
         _assert_no_gh_call_failed(session.gh_binary)
 
 
+def _open_listed_pull_request(
+    sidebar: Locator, number: int, list_root: Locator | None = None
+) -> None:
+    """Open ``number`` from the list on screen, or the one in ``list_root``; wait for its page."""
+    url = f"https://github.com/{_REPO}/pull/{number}"
+    row = (list_root or sidebar).locator(f'[data-pull-request-row="{url}"]')
+    # A hidden tab keeps its list mounted, so only the row on screen opens here.
+    row.filter(visible=True).locator("a").first.click()
+    header_link = sidebar.get_by_role("link", name=f"Open {_REPO} #{number} on GitHub")
+    expect(header_link.filter(visible=True)).to_have_count(1, timeout=60_000)
+
+
+def test_a_pull_request_opened_from_the_list_shows_full_width_until_its_tab_shows_the_list(
+    page: Page, built_spa: None, tmp_path: Path
+) -> None:
+    """The list folds on open; shown in one tab, it stays beside that tab's PRs, not another's."""
+    others = {12: "Split words on any whitespace", 9: "Keep blank lines out of the output"}
+    beside = page.get_by_test_id("workspace-pull-request-list-beside")
+    with _pull_request_stack(tmp_path, others=others) as session:
+        sidebar = _open_pull_request_list(page, session)
+        expect(sidebar.locator("[data-pull-request-row]")).to_have_count(3, timeout=60_000)
+        # Room for the list beside a pull request, so folding it is the tab's choice.
+        sidebar.get_by_role("button", name="Full screen").click()
+        _open_listed_pull_request(sidebar, 12)
+        expect(beside.filter(visible=True)).to_have_count(0)
+        show_list = sidebar.get_by_role("button", name="Show the pull request list")
+        expect(show_list).to_have_attribute("aria-pressed", "false")
+
+        show_list.click()
+        expect(beside).to_be_visible()
+        _open_listed_pull_request(sidebar, 9, beside)
+        expect(beside).to_be_visible()
+
+        # Another tab's list opens its pull request full width.
+        sidebar = _open_pull_requests_app(page)
+        _open_listed_pull_request(sidebar, _NUMBER)
+        expect(beside.filter(visible=True)).to_have_count(0)
+
+        # The first tab still shows its list.
+        sidebar.get_by_role("tab", name=re.compile(r"#9\b")).click()
+        expect(beside).to_be_visible()
+        _assert_no_gh_call_failed(session.gh_binary)
+
+
 def test_link_a_pr_and_the_command_palette_open_the_link_picker(
     page: Page, unlinked_pull_request_session: PullRequestSession
 ) -> None:
@@ -437,9 +488,16 @@ def test_changes_keeps_the_previous_push_until_the_new_one_loads(
     sidebar = _open_pull_request_list(page, session)
     row = _row_in_group(sidebar, "Open")
     expect(row).to_be_visible(timeout=60_000)
+    # Full screen gives the header room for its tabs, so Changes isn't folded into a picker,
+    # or moving as the header fits, when it's clicked.
+    full_screen = sidebar.get_by_role("button", name=re.compile(r"full screen$", re.IGNORECASE))
+    full_screen.click()
+    expect(full_screen).to_have_attribute("aria-pressed", "true")
     # The title opens the PR; a click elsewhere on the row only selects it.
     row.get_by_text(_TITLE, exact=True).click()
-    sidebar.get_by_role("tab", name=re.compile(r"^Changes")).click()
+    changes = sidebar.get_by_role("tab", name=re.compile(r"^Changes"))
+    changes.click()
+    expect(changes).to_have_attribute("aria-selected", "true")
     expect(sidebar.get_by_text("parser/split.py").first).to_be_visible(timeout=60_000)
     # Only a push whose patch has loaded is kept, and the file list can land before the patch.
     drawn_line = sidebar.locator("diffs-container").get_by_text("return text.split()")
@@ -482,6 +540,47 @@ def test_changes_keeps_the_previous_push_until_the_new_one_loads(
     expect(sidebar.get_by_text("Outdated", exact=True)).to_have_count(0)
     expect(sidebar.get_by_text("Updating to the latest push…")).to_have_count(0)
     page.screenshot(path=str(tmp_path / "changes-latest-push.png"), animations="disabled")
+    _assert_no_gh_call_failed(session.gh_binary)
+
+
+# gh's active account, a managed user's, and the user's own account beside it.
+_MANAGED_LOGIN = "mona-cat_octo"
+_OTHER_LOGIN = "monacat"
+
+
+@pytest.fixture
+def managed_user_pull_request_session(
+    built_spa: None, tmp_path: Path
+) -> Iterator[PullRequestSession]:
+    """The linked PR, on a host whose gh is signed in to two accounts, a managed user's active."""
+    with _pull_request_stack(
+        tmp_path, login=_MANAGED_LOGIN, other_logins=[_OTHER_LOGIN]
+    ) as session:
+        yield session
+
+
+def test_the_header_names_a_managed_users_account_and_offers_the_other(
+    page: Page, managed_user_pull_request_session: PullRequestSession
+) -> None:
+    """The PR page's header names gh's active account, a managed user's login, and its menu
+    offers the host's other account."""
+    session = managed_user_pull_request_session
+    sidebar = _open_pull_request_list(page, session)
+    row = _row_in_group(sidebar, "Open")
+    expect(row).to_be_visible(timeout=60_000)
+    row.get_by_text(_TITLE, exact=True).click()
+    account = sidebar.get_by_role("button", name=f"Changes as @{_MANAGED_LOGIN}. Change")
+    expect(account).to_be_visible(timeout=60_000)
+    expect(sidebar.get_by_text("Account unknown")).to_have_count(0)
+    account.click()
+    menu = page.get_by_role("menu")
+    expect(
+        menu.get_by_role("menuitemradio", name=re.compile(rf"@{_MANAGED_LOGIN}"))
+    ).to_be_visible(timeout=10_000)
+    expect(
+        menu.get_by_role("menuitemradio", name=re.compile(rf"@{_OTHER_LOGIN}\b"))
+    ).to_be_visible()
+    page.keyboard.press("Escape")
     _assert_no_gh_call_failed(session.gh_binary)
 
 
