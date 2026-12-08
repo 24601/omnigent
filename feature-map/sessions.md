@@ -246,8 +246,9 @@ the header menu), and each place is a separate entry point.
   settings and runs. Shared project members see an explanation
   rather than private automation rows. Account links open existing personal settings,
   and verified access and confirmed ticket intake read **Not available yet**.
-  Slack opens the existing channel settings; no lifecycle controls are duplicated.
-  Factory or automation capabilities off hide the menu and make no menu requests.
+  Slack’s **Manage channel links** opens the channel controls inside Connections.
+  Factory off hides the menu. Source automation capabilities gate only source reads;
+  the owner can manage Slack links whenever Factory and beta storage are available.
   The board’s **Team** button opens the roles and role-session controls, starting
   on the Lead, whose instructions are its **Charter**. Its list runs **New team
   member** (Managers and the owner), the Lead, the roles, a **Retired** group
@@ -263,9 +264,11 @@ the header menu), and each place is a separate entry point.
   role's **Remove** button to keep an ordered list of up to five reviewers.
   Any selected reviewer can approve changes; tickets entering review go to the
   first listed role. Additional reviewers must be roles created by a person.
-  Removing one preserves the remaining order; removing all leaves review to the
-  project owner. Shared callers can read the selection but cannot change it.
-  Older servers offer a single-reviewer selector instead.
+  Removing one preserves the remaining order. With an automatic review stage,
+  removing all shows **No reviewer set** because automatic handoffs need an
+  explicit role; a project without that stage shows **Project owner only**.
+  Shared callers can read the selection but cannot change it. Older servers
+  show the same empty states beside their single-reviewer selector.
   A beta-enabled project also offers **Summary → Insights**: a read-only view of
   recorded ticket, session, message, role and board activity over seven UTC days.
   It identifies incomplete collections and read limits. Opening it loads the
@@ -276,8 +279,15 @@ the header menu), and each place is a separate entry point.
   default. The owner can also enable or disable the board in Project settings
   (`web/src/shell/NewProjectButton.test.tsx`,
   `web/src/projectHome/FactoryTeamDialog.test.tsx`).
+  For every automatic review project, the Board shows a separate **Agent review**
+  status. Before another surface loads role details (for example Team, Project
+  settings or an open ticket), it points to **Reviewer details in Team** without
+  adding a role read to Board opening; once loaded, it shows the configured
+  reviewers or **No reviewer set**. When one is missing, Project settings offers
+  **Choose an existing role**; selecting one writes immediately and updates the
+  Board and Team through the existing reviewer setting.
   When Factory and beta storage are available, the owner also gets **Slack
-  channels · Beta** in Project settings to link or unlink a channel immediately.
+  channels · Beta** in Connections to link or unlink a channel immediately.
   Paste a Slack channel link or enter its ID; client links also fill the workspace
   ID, while Copy-link URLs need no workspace ID.
   A client link replaces the workspace ID, including a manually entered value;
@@ -285,7 +295,7 @@ the header menu), and each place is a separate entry point.
   Linking also creates one private continuing Slack manager automation for the channel.
   Scheduling runs on the session plane today; moving per-project Factory automation scheduling
   to the project service is planned for a later change.
-  Settings owns the watcher's desired state and offers Pause, Resume, Repair and Unlink.
+  Connections offers Pause, Resume, Repair and Unlink for the watcher’s desired state.
   Repair rebuilds the generated watcher from its binding and preserves an accepted Pause.
   Open watcher shows status and history in a read-only Automations view; the server
   refuses changes and deletion there, also for a replaced watcher awaiting cleanup.
