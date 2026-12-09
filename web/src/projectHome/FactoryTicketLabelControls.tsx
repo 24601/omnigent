@@ -28,7 +28,7 @@ import {
 } from "@/lib/factoryApi";
 import { cn } from "@/lib/utils";
 import { FactoryAvatar } from "./FactoryAvatar";
-import { askAudience } from "./factoryTicketDecision";
+import { askAudience, askNeedsViewer } from "./factoryTicketDecision";
 import {
   ASSIGNEE_LABEL,
   NEEDS_HUMAN_LABEL,
@@ -63,9 +63,9 @@ function needsChip(
   viewerId: string | null,
 ): { text: string; mine: boolean } {
   if (!ask) return { text: "Needs a person", mine: false };
+  if (askNeedsViewer(ask, viewerId)) return { text: "Needs you", mine: true };
   const audience = askAudience(ask, viewerId);
-  if (audience.kind === "you") return { text: "Needs you", mine: true };
-  if (audience.kind === "none") return { text: "Needs a person", mine: false };
+  if (audience.kind !== "others") return { text: "Needs a person", mine: false };
   const [first, ...rest] = audience.names;
   return { text: rest.length ? `Needs ${first} +${rest.length}` : `Needs ${first}`, mine: false };
 }
@@ -101,7 +101,6 @@ function LabelChip({
       >
         {!label.removed && (
           <FactoryAvatar
-            small
             name={label.value}
             colorKey={label.identity_id && apiRoleId(label.identity_id)}
             className="-ml-1.5 size-4"
@@ -151,6 +150,19 @@ export function TicketLabelChips({
   );
 }
 
+const stopAtTooltip = (event: { stopPropagation: () => void }) => event.stopPropagation();
+
+/**
+ * A card tooltip's content is portaled, but its React events still bubble to the card: these
+ * keep a click from opening the ticket and a press from starting a drag.
+ */
+export const CARD_TOOLTIP_GUARDS = {
+  onPointerDown: stopAtTooltip,
+  onMouseDown: stopAtTooltip,
+  onTouchStart: stopAtTooltip,
+  onClick: stopAtTooltip,
+};
+
 /** Each provider keeps an open tooltip from blocking a neighboring label's hover. */
 function CompactLabel({
   label,
@@ -183,10 +195,7 @@ function CompactLabel({
         </TooltipTrigger>
         <TooltipContent
           className="max-w-72 whitespace-pre-wrap wrap-anywhere"
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-          onTouchStart={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
+          {...CARD_TOOLTIP_GUARDS}
         >
           {text}
         </TooltipContent>
@@ -239,7 +248,8 @@ export function TicketLabelEditor({
           size="icon-xs"
           aria-label="Edit labels"
           title="Edit labels"
-          className="text-muted-foreground"
+          // Overhangs the 20px chip line by 2px each way, so it centers on the chips.
+          className="-my-0.5 text-muted-foreground"
         >
           <TagIcon />
         </Button>
@@ -367,7 +377,7 @@ export function TicketAssigneePicker({
           <SelectValue placeholder={placeholder}>
             {shown && (
               <span className="flex min-w-0 items-center gap-1.5">
-                <FactoryAvatar small name={shown.name} colorKey={shown.id} />
+                <FactoryAvatar name={shown.name} colorKey={shown.id} />
                 <span className="truncate">
                   {value === UNASSIGNED ? `${shown.name} (default)` : shown.name}
                 </span>
@@ -379,7 +389,7 @@ export function TicketAssigneePicker({
           {defaultRole && (
             <SelectItem value={UNASSIGNED}>
               <span className="flex items-center gap-1.5">
-                <FactoryAvatar small name={defaultRole.name} colorKey={defaultRole.id} />
+                <FactoryAvatar name={defaultRole.name} colorKey={defaultRole.id} />
                 {defaultRole.name} (default)
               </span>
             </SelectItem>
@@ -387,7 +397,7 @@ export function TicketAssigneePicker({
           {roles.map((role) => (
             <SelectItem key={role.id} value={role.id}>
               <span className="flex items-center gap-1.5">
-                <FactoryAvatar small name={role.name} colorKey={role.id} />
+                <FactoryAvatar name={role.name} colorKey={role.id} />
                 {role.name}
               </span>
             </SelectItem>
