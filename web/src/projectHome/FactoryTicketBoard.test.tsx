@@ -1340,8 +1340,8 @@ describe("Factory project home gate", () => {
       expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
       expect(screen.queryByRole("region", { name: "Project files" })).toBeNull();
       expect(screen.queryByRole("region", { name: "Attachments" })).toBeNull();
-      expect(screen.queryByRole("link", { name: "Rules" })).toBeNull();
-      expect(screen.queryByRole("navigation", { name: "Rules sections" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Config" })).toBeNull();
+      expect(screen.queryByRole("navigation", { name: "Config sections" })).toBeNull();
     },
   );
 
@@ -1906,8 +1906,8 @@ describe("Factory project spend", () => {
       expect(screen.queryByRole("button", { name: "Insights · Beta" })).toBeNull();
       expect(screen.queryByRole("button", { name: "PR metrics · Beta" })).toBeNull();
       expect(screen.queryByRole("link", { name: "Summary" })).toBeNull();
-      expect(screen.queryByRole("link", { name: "Rules" })).toBeNull();
-      expect(screen.queryByRole("navigation", { name: "Rules sections" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Config" })).toBeNull();
+      expect(screen.queryByRole("navigation", { name: "Config sections" })).toBeNull();
     },
   );
 
@@ -2552,7 +2552,7 @@ describe("Factory Summary navigation", () => {
     expect(views.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Board",
       "Summary",
-      "Rules",
+      "Config",
     ]);
     expect(recorded.some(({ path }) => path.startsWith(readerMemoryBase))).toBe(false);
     fireEvent.click(memory);
@@ -2885,11 +2885,11 @@ describe("Factory Summary navigation", () => {
     const draft = await within(panel).findByRole("textbox", { name: "Comment" });
     fireEvent.change(draft, { target: { value: "Keep this Rules navigation draft" } });
     const beforeRules = recorded.length;
-    fireEvent.click(projectViews().getByRole("link", { name: "Rules" }));
+    fireEvent.click(projectViews().getByRole("link", { name: "Config" }));
     const rules = () => within(screen.getByTestId("factory-rules-content").parentElement!);
-    const sections = within(rules().getByRole("navigation", { name: "Rules sections" }));
+    const sections = within(rules().getByRole("navigation", { name: "Config sections" }));
     const rulesSections = () => sections;
-    expect(rules().getByRole("heading", { name: "Rules" })).toBeVisible();
+    expect(rules().getByRole("heading", { name: "Config" })).toBeVisible();
     expect(screen.getByTestId("factory-ticket-panel")).toBe(panel);
     expect(draft).toHaveValue("Keep this Rules navigation draft");
     expect(recorded.slice(beforeRules).filter(({ path }) => path.includes("/settings"))).toEqual(
@@ -2910,7 +2910,7 @@ describe("Factory Summary navigation", () => {
     fireEvent.click(screen.getByRole("link", { name: "Open ticket side chat" }));
     expect(await screen.findByTestId("project-session-panel")).toBeVisible();
     expect(screen.getByTestId("location")).toHaveTextContent("rules_section=advanced");
-    expect(projectViews().getByRole("link", { name: "Rules" })).toHaveAttribute(
+    expect(projectViews().getByRole("link", { name: "Config" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -2956,7 +2956,7 @@ describe("Factory Summary navigation", () => {
       name: "Message",
     });
     fireEvent.change(chatDraft, { target: { value: "Keep my unsent chat message" } });
-    for (const name of ["Board", "Summary", "Rules"])
+    for (const name of ["Board", "Summary", "Config"])
       fireEvent.click(projectViews.getByRole("link", { name }));
     expect(
       within(screen.getByTestId("project-session-panel")).getByRole("textbox", { name: "Message" }),
@@ -3001,7 +3001,7 @@ describe("Factory Summary navigation", () => {
     fireEvent.scroll(lane);
     const panel = await screen.findByTestId("factory-ticket-panel");
     await within(panel).findByRole("textbox", { name: "Comment" });
-    fireEvent.click(projectViews().getByRole("link", { name: "Rules" }));
+    fireEvent.click(projectViews().getByRole("link", { name: "Config" }));
     const rulesScroll = screen.getByTestId("factory-rules-content");
     rulesScroll.scrollTop = 80;
     fireEvent.pointerDown(rulesScroll);
@@ -3018,7 +3018,7 @@ describe("Factory Summary navigation", () => {
     fireEvent.click(projectViews().getByRole("link", { name: "Board" }));
     expect(board.scrollLeft).toBe(120);
     expect(lane.scrollTop).toBe(160);
-    fireEvent.click(projectViews().getByRole("link", { name: "Rules" }));
+    fireEvent.click(projectViews().getByRole("link", { name: "Config" }));
     expect(rulesScroll.scrollTop).toBe(80);
   });
 
@@ -3036,7 +3036,7 @@ describe("Factory Summary navigation", () => {
     rulesScroll.scrollTop = 80;
     fireEvent.pointerDown(rulesScroll);
     fireEvent.scroll(rulesScroll);
-    const sections = within(rules().getByRole("navigation", { name: "Rules sections" }));
+    const sections = within(rules().getByRole("navigation", { name: "Config sections" }));
     fireEvent.click(sections.getByRole("link", { name: "Advanced" }));
     expect(sections.getByRole("link", { name: "Advanced" })).toHaveAttribute(
       "aria-current",
@@ -3053,16 +3053,16 @@ describe("Factory Summary navigation", () => {
         "page",
       ),
     );
-    fireEvent.click(projectViews().getByRole("link", { name: "Rules" }));
+    fireEvent.click(projectViews().getByRole("link", { name: "Config" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Close ticket" }));
     expect(screen.queryByTestId("factory-ticket-panel")).toBeNull();
-    expect(projectViews().getByRole("link", { name: "Rules" })).toHaveFocus();
+    expect(projectViews().getByRole("link", { name: "Config" })).toHaveFocus();
     expect(rulesScroll.scrollTop).toBe(80);
     fireEvent.click(screen.getByRole("tab", { name: "Files" }));
     const files = await screen.findByRole("region", { name: "Project files" });
     expect(files).toBeVisible();
     fireEvent.click(within(files).getByRole("button", { name: "Close files" }));
-    expect(rules().getByRole("heading", { name: "Rules" })).toBeVisible();
+    expect(rules().getByRole("heading", { name: "Config" })).toBeVisible();
     expect(rulesScroll.scrollTop).toBe(80);
   });
 
@@ -3073,7 +3073,7 @@ describe("Factory Summary navigation", () => {
     });
     await screen.findByRole("spinbutton", { name: "Helpers per role at once" });
     const rules = () => within(screen.getByTestId("factory-rules-content").parentElement!);
-    const sections = within(rules().getByRole("navigation", { name: "Rules sections" }));
+    const sections = within(rules().getByRole("navigation", { name: "Config sections" }));
     const rulesSections = () => sections;
     const helperLimit = rules().getByRole("spinbutton", {
       name: "Helpers per role at once",
@@ -3126,7 +3126,7 @@ describe("Factory Summary navigation", () => {
     });
     await screen.findByRole("spinbutton", { name: "Helpers per role at once" });
     const rules = () => within(screen.getByTestId("factory-rules-content").parentElement!);
-    const sections = within(rules().getByRole("navigation", { name: "Rules sections" }));
+    const sections = within(rules().getByRole("navigation", { name: "Config sections" }));
     const rulesSections = () => sections;
     const defaultModel = await rules().findByRole("combobox", { name: "Default model" });
     const defaultEffort = rules().getByRole("combobox", { name: "Default effort" });
@@ -3173,7 +3173,7 @@ describe("Factory Summary navigation", () => {
     });
     const navigation = await screen.findByRole("navigation", { name: "Project views" });
     const rules = within(screen.getByTestId("factory-rules-content").parentElement!);
-    const rulesSections = within(rules.getByRole("navigation", { name: "Rules sections" }));
+    const rulesSections = within(rules.getByRole("navigation", { name: "Config sections" }));
     const overviewIdentitiesKey = [...factoryKeys.identities(PROJECT_ID), "rules"] as const;
     await waitFor(() =>
       expect(client.getQueryState(overviewIdentitiesKey)?.status).toBe("success"),
@@ -7307,10 +7307,10 @@ describe("Factory project tools", () => {
       override: serveRoster(),
     });
     renderHome(true, "/projects/Payments?tab=rules", { factoryAvailable: true });
-    const rules = await screen.findByRole("region", { name: "Rules content" });
+    const rules = await screen.findByRole("region", { name: "Config content" });
     expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
     fireEvent.click(
-      within(screen.getByRole("navigation", { name: "Rules sections" })).getByRole("link", {
+      within(screen.getByRole("navigation", { name: "Config sections" })).getByRole("link", {
         name: "Approvals",
       }),
     );
@@ -8618,9 +8618,8 @@ describe("Factory board groups", () => {
       name: /Dropped ticket/,
     });
     expect(card).toHaveAttribute("data-cancelled");
-    expect(
-      within(card).getByRole("img", { name: "priority: Revisit the cancelled work" }),
-    ).toBeInTheDocument();
+    expect(card.querySelector(".lucide-tag")).toBeNull();
+    expect(within(card).queryByRole("img")).toBeNull();
   });
 
   it("folds end stages into Finished in every lane, reading none of their cells until opened", async () => {
@@ -9491,11 +9490,14 @@ describe("Factory board retained state", () => {
     expect(screen.getByTestId("project-floating-composer")).toBeInTheDocument();
   });
 
-  it("keeps compact card labels readable and tooltips separate from ticket actions", async () => {
+  it("removes generic tag chips from compact cards, keeps attention and detail labels, and isolates tooltips", async () => {
     const viewer = "owner@example.com";
     identity.owner = viewer;
     const labels = [
       { key: "priority", value: "Check the redirect before the next release" },
+      { key: "context", value: "" },
+      { key: "assignee", value: "Builder" },
+      { key: "approved", value: "" },
       { key: "needs-human", value: "Choose a release window" },
     ];
     const agent = {
@@ -9519,6 +9521,8 @@ describe("Factory board retained state", () => {
       level: LEVEL_EDIT,
       betaAvailable: true,
       override: (_method, path, _body, url) => {
+        if (path === `/v1/projects/${PROJECT_ID}/tickets/${TICKET_ID}`)
+          return [200, ticket({ labels })];
         if (path.endsWith("/read-state")) return [500, {}];
         if (path.endsWith("/tickets") && url.searchParams.get("stage_id") === "open")
           return [
@@ -9564,10 +9568,10 @@ describe("Factory board retained state", () => {
       expect(owner).not.toHaveAttribute("aria-current", "true");
       fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
     };
-    const label = within(card).getByRole("img", {
-      name: "priority: Check the redirect before the next release",
-    });
-    await staysOffCard(label, "priority: Check the redirect before the next release", card);
+    expect(card.querySelector(".lucide-tag")).toBeNull();
+    expect(within(card).queryByRole("img", { name: /priority|context/ })).toBeNull();
+    expect(within(card).getByRole("img", { name: "assignee: Builder" })).toBeInTheDocument();
+    await staysOffCard(within(card).getByRole("img", { name: "Approved" }), "Approved", card);
     await staysOffCard(
       within(card).getByRole("img", { name: "Needs a person: Choose a release window" }),
       "Needs a person: Choose a release window",
@@ -9594,6 +9598,12 @@ describe("Factory board retained state", () => {
     );
     fireEvent.click(card);
     expect(card).toHaveAttribute("aria-current", "true");
+    const panel = await screen.findByTestId("factory-ticket-panel");
+    expect(
+      await within(panel).findByText("priority: Check the redirect before the next release"),
+    ).toBeVisible();
+    expect(within(panel).getByText("context", { exact: true })).toBeVisible();
+    expect(within(panel).getByRole("button", { name: "Add or remove labels" })).toBeVisible();
     expect(card).toHaveClass("bg-muted");
     expect(mine).not.toHaveAttribute("aria-current");
     expect(mine).toHaveClass(
@@ -9636,7 +9646,8 @@ describe("Factory board retained state", () => {
     const chip = screen.getByRole("img", { name: "Approved at 3b43db9" });
     expect(chip).toHaveClass("bg-success/15", "text-success");
     expect(chip.querySelector("svg")).toHaveClass("lucide-circle-check");
-    expect(screen.getByRole("img", { name: "kind: ux" })).toHaveClass("text-muted-foreground");
+    expect(screen.queryByRole("img", { name: "kind: ux" })).toBeNull();
+    expect(compact.container.querySelector(".lucide-tag")).toBeNull();
     fireEvent.pointerMove(chip, { pointerType: "mouse" });
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Approved at 3b43db9");
     compact.unmount();
@@ -9658,7 +9669,7 @@ describe("Factory board retained state", () => {
         <button type="button" aria-pressed={touched} onTouchStart={() => setTouched(true)}>
           <TicketLabelChips
             compact
-            labels={[{ key: "priority", value: "Check the redirect" }]}
+            labels={[{ key: "approved", value: "" }]}
             ask={undefined}
             viewerId={null}
           />
@@ -9667,7 +9678,7 @@ describe("Factory board retained state", () => {
     }
     render(<TouchAction />);
     const action = screen.getByRole("button");
-    const label = screen.getByRole("img", { name: "priority: Check the redirect" });
+    const label = screen.getByRole("img", { name: "Approved" });
     fireEvent.pointerMove(label, { pointerType: "mouse" });
     fireEvent.touchStart(await screen.findByRole("tooltip"));
     expect(action).toHaveAttribute("aria-pressed", "false");
@@ -12352,7 +12363,7 @@ describe("Rules sharing", () => {
     { owner: false, level: LEVEL_READ, label: "Viewer", shares: "denied" },
     { owner: false, level: LEVEL_EDIT, label: "Editor", shares: "denied" },
   ])(
-    "shows caller identity and explicit grants: $label, $shares",
+    "shows caller identity and sharing summary: $label, $shares",
     async ({ owner, level, label, shares }) => {
       const recorded = serve({
         owned: owner,
@@ -12388,27 +12399,24 @@ describe("Rules sharing", () => {
         ).toBeVisible();
         expect(recorded.filter(({ path }) => path.includes("/factory/shares"))).toEqual([]);
       } else {
-        await section.findByText("The owner has implicit access and is not listed here.");
-        expect(section.queryByText(/Loaded shares/)).toBeNull();
-        if (shares !== "populated") {
-          expect(
-            section.getByText(
-              shares === "continuation" ? "No explicit shares loaded yet." : "No explicit shares.",
-            ),
-          ).toBeVisible();
-          expect(section.queryByRole("list")).toBeNull();
-          expect(section.queryByText("Explicit shared-access grants:")).toBeNull();
-        }
+        expect(
+          await section.findByText(
+            shares === "continuation"
+              ? "Sharing details are incomplete."
+              : shares === "empty"
+                ? "Not shared with anyone."
+                : "Shared with 1 person.",
+          ),
+        ).toBeVisible();
         if (shares === "continuation") {
-          expect(section.queryByText("No explicit shares.")).toBeNull();
+          expect(section.queryByText("Not shared with anyone.")).toBeNull();
           fireEvent.click(section.getByRole("button", { name: "Load more access" }));
+          expect(await section.findByText("Shared with 1 person.")).toBeVisible();
         }
-        if (shares !== "empty") {
-          expect(await section.findByText("viewer@example.test · viewer")).toBeVisible();
-          expect(section.getByText("Explicit shared-access grants:")).toBeVisible();
-          expect(section.getAllByRole("listitem")).toHaveLength(1);
-          expect(section.queryByText(/No explicit shares/)).toBeNull();
-        }
+        expect(section.queryByText(/viewer@example.test/)).toBeNull();
+        expect(section.queryByRole("list")).toBeNull();
+        fireEvent.click(section.getByRole("button", { name: "Share" }));
+        expect(await screen.findByTestId("factory-share-dialog")).toBeVisible();
         expect(section.queryByRole("button", { name: "Load more access" })).toBeNull();
       }
       client.clear();
@@ -12416,7 +12424,7 @@ describe("Rules sharing", () => {
   );
 });
 
-describe("Rules contents", () => {
+describe("Config contents", () => {
   const rows = [
     { level: LEVEL_READ, owner: false },
     { level: LEVEL_EDIT, owner: false },
@@ -12555,14 +12563,14 @@ describe("Rules contents", () => {
         target: { value: "Unsent Rules draft" },
       });
     }
-    if (!editingDraft) fireEvent.click(projectViews.getByRole("link", { name: "Rules" }));
+    if (!editingDraft) fireEvent.click(projectViews.getByRole("link", { name: "Config" }));
     const rules = await within(screen.getByTestId("factory-rules-content")).findByRole("region", {
-      name: "Rules content",
+      name: "Config content",
     });
     expect(await within(rules).findByText(mandate)).toBeVisible();
     const sections = within(
       within(rules.parentElement!.parentElement!).getByRole("navigation", {
-        name: "Rules sections",
+        name: "Config sections",
       }),
     );
     const select = (name: string) => fireEvent.click(sections.getByRole("link", { name }));
@@ -12579,7 +12587,7 @@ describe("Rules contents", () => {
         expect(sections.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
         expect(within(rules).getByRole("heading", { name })).toBeVisible();
         return within(rules)
-          .queryAllByRole("button", { name: /^Edit/ })
+          .queryAllByRole("button", { name: /^(Edit|Share$)/ })
           .map((button) => button.textContent);
       });
       expect(edits).toEqual(
@@ -12589,7 +12597,7 @@ describe("Rules contents", () => {
               "Edit stages",
               ...(owner ? ["Edit work rules"] : []),
               "Edit team and routing",
-              "Edit access",
+              "Share",
               ...(owner ? ["Edit board readers"] : []),
             ]
           : level >= LEVEL_EDIT
@@ -12638,7 +12646,10 @@ describe("Rules contents", () => {
       if (level >= LEVEL_MANAGE) {
         if (legacy)
           await within(rules).findByText("Shared access is not available on this server.");
-        else await within(rules).findByText(/viewer@example.test/);
+        else
+          await within(rules).findByText(
+            editing ? "Shared with 2 people." : "Shared with at least 1 person.",
+          );
       }
       expect(recorded.some(({ path }) => path.includes("/factory/shares"))).toBe(
         level >= LEVEL_MANAGE,
@@ -12682,12 +12693,12 @@ describe("Rules contents", () => {
       select("Approvals");
       await within(rules).findByText(/Router: helper/);
       select("Ownership & access");
-      await within(rules).findByText(/viewer@example.test/);
+      await within(rules).findByText("Shared with at least 1 person.");
       await Promise.all(
         (
           [
             ["Load more roles", "Synthetic helper", "next", "/identities"],
-            ["Load more access", /second@example.test/, "access-next", "/factory/shares"],
+            ["Load more access", "Shared with 2 people.", "access-next", "/factory/shares"],
           ] as const
         ).map(async ([button, text, cursor, segment]) => {
           select(segment === "/identities" ? "Approvals" : "Ownership & access");
@@ -12703,7 +12714,7 @@ describe("Rules contents", () => {
       select("Approvals");
       expect(within(rules).getByText("Lead · Lead")).toBeVisible();
       select("Ownership & access");
-      expect(within(rules).getByText(/viewer@example.test/)).toBeVisible();
+      expect(within(rules).getByText("Shared with 2 people.")).toBeVisible();
       rolesUnavailable = true;
       sharesUnavailable = true;
       await act(() =>
@@ -12715,8 +12726,7 @@ describe("Rules contents", () => {
       );
       await within(rules).findByRole("button", { name: "Retry access" });
       expect(within(rules).queryByText("Synthetic helper")).toBeNull();
-      expect(within(rules).queryByText(/viewer@example.test/)).toBeNull();
-      expect(within(rules).queryByText(/second@example.test/)).toBeNull();
+      expect(within(rules).queryByText("Shared with 2 people.")).toBeNull();
       rolesUnavailable = false;
       sharesUnavailable = false;
       fireEvent.click(within(rules).getByRole("button", { name: "Retry access" }));
@@ -12724,8 +12734,7 @@ describe("Rules contents", () => {
       fireEvent.click(await within(rules).findByRole("button", { name: "Retry roles" }));
       await Promise.all([
         within(rules).findByText("Synthetic helper"),
-        within(rules).findByText(/viewer@example.test/),
-        within(rules).findByText(/second@example.test/),
+        within(rules).findByText("Shared with 2 people."),
       ]);
     }
     if (manager && scenario === "mandate") {
@@ -12745,7 +12754,7 @@ describe("Rules contents", () => {
       // Rules opens sharing itself; the board's toolbar has no Share button to click.
       expect(projectHeader.queryByRole("button", { name: "Share" })).toBeNull();
       select("Ownership & access");
-      fireEvent.click(within(rules).getByRole("button", { name: "Edit access" }));
+      fireEvent.click(within(rules).getByRole("button", { name: "Share" }));
       await screen.findByTestId("factory-share-dialog");
       // Losing Manager closes it, and getting Manager back doesn't reopen it.
       const setLevel = (permission_level: number) =>
@@ -12758,11 +12767,11 @@ describe("Rules contents", () => {
       setLevel(LEVEL_READ);
       await waitFor(() => expect(screen.queryByTestId("factory-share-dialog")).toBeNull());
       setLevel(LEVEL_MANAGE);
-      expect(await within(rules).findByRole("button", { name: "Edit access" })).toBeVisible();
+      expect(await within(rules).findByRole("button", { name: "Share" })).toBeVisible();
       expect(screen.queryByTestId("factory-share-dialog")).toBeNull();
       await Promise.all([
         within(rules).findByText("Synthetic helper"),
-        within(rules).findByText(/second@example.test/),
+        within(rules).findByText("Shared with 2 people."),
       ]);
       expect(ticketPanel().getByRole("textbox", { name: "Comment" })).toHaveValue(
         "Unsent Rules draft",
@@ -12773,7 +12782,7 @@ describe("Rules contents", () => {
         select("Approvals");
         await within(rules).findByText("Synthetic helper");
         select("Ownership & access");
-        await within(rules).findByText(/second@example.test/);
+        await within(rules).findByText("Shared with 2 people.");
       }
       refused = true;
       if (manager)
@@ -12784,13 +12793,13 @@ describe("Rules contents", () => {
         select("Approvals");
         fireEvent.click(within(rules).getByRole("button", { name: "Edit team and routing" }));
       }
-      expect(await within(rules).findByText(/Rules are unavailable/)).toBeVisible();
+      expect(await within(rules).findByText(/Config is unavailable/)).toBeVisible();
       expect(within(rules).queryByText(mandate)).toBeNull();
       expect(within(rules).queryByText("Synthetic helper")).toBeNull();
-      if (manager) expect(within(rules).queryByText(/second@example.test/)).toBeNull();
+      if (manager) expect(within(rules).queryByText("Shared with 2 people.")).toBeNull();
       const count = recorded.length;
       select("Agent teams");
-      expect(await within(rules).findByText(/Rules are unavailable/)).toBeVisible();
+      expect(await within(rules).findByText(/Config is unavailable/)).toBeVisible();
       expect(within(rules).queryByText("Synthetic helper")).toBeNull();
       select("Advanced");
       select("Mandate");
@@ -12799,7 +12808,7 @@ describe("Rules contents", () => {
       sharesRefused = true;
       await act(() => client.invalidateQueries({ queryKey: factorySharesKey(PROJECT_ID) }));
       expect(await within(rules).findByText(/Shared access is unavailable/)).toBeVisible();
-      expect(within(rules).queryByText(/viewer@example.test/)).toBeNull();
+      expect(within(rules).queryByText(/Shared with/)).toBeNull();
       select("Mandate");
       expect(within(rules).getByText(mandate)).toBeVisible();
     }
