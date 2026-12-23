@@ -1071,7 +1071,9 @@ class ExecutorAdapter(HarnessApp):
         label = self._harness_label
         # Extra field, stamped only when present so other cards serialize unchanged.
         extras: dict[str, Any] = (
-            {"ask_user_question": ask_user_question} if ask_user_question else {}
+            {"ask_user_question": ask_user_question, "tool_name": tool_name}
+            if ask_user_question
+            else {}
         )
         return ElicitationRequestParams(
             mode="form",
