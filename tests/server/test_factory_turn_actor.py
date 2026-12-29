@@ -495,6 +495,7 @@ async def test_factory_turn_actor_uses_only_the_active_opening_input(
             "different-author-access-check-cost",
             "different-author-child-access-check-cost",
         }:
+            client._transport.app.state.factory_push._clock = lambda: 0
             failed, warmup = await _call(client, agent, "ticket_create", title="Warmup")
             assert not failed, warmup
             with recorded_statements(db_uri, own_work_only=True) as baseline:
@@ -560,7 +561,8 @@ async def test_factory_turn_actor_uses_only_the_active_opening_input(
         if baseline_reads is not None:
             reads = [sql for sql in statements if sql.startswith("SELECT")]
             # Every case reads the opener's item; a project grant also reads the opener's
-            # grants (own and public), admin flag and metadata, the project and its Lead twice.
+            # grants (own and public), admin flag and metadata, the project and its Lead, each
+            # read once per access check.
             added = Counter({"conversation_items": 1})
             if case != "access-check-cost":
                 added.update(
@@ -568,7 +570,7 @@ async def test_factory_turn_actor_uses_only_the_active_opening_input(
                     users=1,
                     omnigent_conversation_metadata=1,
                     projects=1,
-                    project_identities=2,
+                    project_identities=1,
                 )
             admin_reads = sum("FROM users" in sql for sql in reads) - sum(
                 "FROM users" in sql for sql in baseline
