@@ -433,6 +433,7 @@ class ExecutorAdapter(HarnessApp):
                         agent_name=request.model or "unknown",
                         user_message=_extract_last_user_message(request.input),
                         model=request.model_override or request.model,
+                        response_id=ctx.response_id,
                     )
 
                 response_text: str | None = None
